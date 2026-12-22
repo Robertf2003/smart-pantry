@@ -1,0 +1,18 @@
+[package]
+name = "smart_pantry_service"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+axum = "0.8.9"
+dotenv = "0.15.0"
+env_logger = "0.11.13"
+log = "0.4.35"
+serde = "1.0.230"
+serde_json = "1.0.157"
+tokio = {version = "1.55.0", features = ["full"]}
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
