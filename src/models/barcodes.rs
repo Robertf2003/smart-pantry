@@ -4,7 +4,7 @@ use thiserror::Error;
 pub struct BarcodeDetails {
     pub name: String,
     pub product_type: String,
-    pub package_size: u32,
+    pub package_size: Decimal,
     pub unit: String,
 }
 
