@@ -1,8 +1,9 @@
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
+use sqlx::{PgPool, query, query_as};
 use thiserror::Error;
 
-#[derive(sqlx::FromRow)]
+#[derive(sqlx::FromRow, Debug, PartialEq, Eq)]
 pub struct BarcodeDetails {
     pub name: String,
     pub product_type: String,
@@ -26,6 +27,21 @@ pub enum ValidationError {
     SizeIsNotNonzeroPositive,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    #[error("invalid barcode details: {0:?}")]
+    Invalid(ValidationError),
+    #[error(transparent)]
+    Database(#[from] sqlx::Error),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum GetError {
+    #[error("invalid barcode details: {0:?}")]
+    Invalid(ValidationError),
+    #[error(transparent)]
+    Database(#[from] sqlx::Error),
+}
 pub fn validate(barcode_details: &BarcodeDetails) -> Result<(), ValidationError> {
     // Name validation
     if barcode_details.name.is_empty() {
@@ -64,6 +80,58 @@ pub fn validate_barcode(barcode: &str) -> Result<(), ValidationError> {
     Ok(())
 }
 
+pub async fn put_barcode_in_database(
+    db: &PgPool,
+    barcode: &str,
+    barcode_details: &BarcodeDetails,
+) -> Result<(), SaveError> {
+    let res_of_barcode = validate_barcode(barcode);
+    if res_of_barcode.is_err() {
+        return res_of_barcode.map_err(SaveError::Invalid);
+    }
+
+    let res_of_barcode_details = validate(barcode_details);
+    if res_of_barcode_details.is_err() {
+        return res_of_barcode_details.map_err(SaveError::Invalid);
+    }
+
+    query!(
+        "INSERT INTO barcodes (barcode, name, product_type, package_size, unit) VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (barcode) DO UPDATE
+         SET name = EXCLUDED.name,
+             product_type = EXCLUDED.product_type,
+             package_size = EXCLUDED.package_size,
+             unit = EXCLUDED.unit",
+        barcode,
+        barcode_details.name,
+        barcode_details.product_type,
+        barcode_details.package_size,
+        barcode_details.unit
+    )
+    .execute(db)
+    .await?;
+
+    Ok(())
+}
+
+pub async fn get_barcode_in_database(
+    db: &PgPool,
+    barcode: &str,
+) -> Result<Option<BarcodeDetails>, GetError> {
+    validate_barcode(barcode).map_err(GetError::Invalid)?;
+
+    let barcode_details = query_as!(
+        BarcodeDetails,
+        "SELECT name, product_type, package_size, unit 
+        FROM barcodes 
+        WHERE barcode = $1",
+        barcode
+    )
+    .fetch_optional(db)
+    .await?;
+
+    Ok(barcode_details)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
